@@ -7,10 +7,10 @@
   "scripts": {
     "start": "node src/server/index.js",
     "dev": "node --watch src/server/index.js",
-    "test": "node --test --test-reporter=spec \"test/*.test.js\"",
+    "test": "node --test --test-reporter=spec test/*.test.js",
     "sim": "node scripts/simulate.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "license": "MIT",
   "dependencies": {
     "qrcode": "^1.5.4",
