@@ -1,0 +1,13 @@
+# One-click deploy on Render: New + > Blueprint > pick this repo.
+# A plain Node web service keeps WebSockets open, which serverless hosts don't.
+services:
+  - type: web
+    name: one-of-a-kind
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
