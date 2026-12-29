@@ -3,6 +3,7 @@ export function connect({ hello, onMessage, onStatus }) {
   let ws = null;
   let attempt = 0;
   let stopped = false;
+  let replaced = false;
   let timer = null;
 
   function open() {
@@ -23,12 +24,12 @@ export function connect({ hello, onMessage, onStatus }) {
       } catch {
         return;
       }
-      if (msg.t === 'replaced') stopped = true;
+      if (msg.t === 'replaced') stopped = replaced = true;
       onMessage(msg);
     };
     ws.onclose = () => {
       ws = null;
-      if (stopped) return onStatus?.('stopped');
+      if (stopped) return onStatus?.(replaced ? 'replaced' : 'stopped');
       onStatus?.('reconnecting');
       attempt += 1;
       timer = setTimeout(open, Math.min(5000, 400 * 2 ** Math.min(attempt, 4)));
@@ -46,6 +47,12 @@ export function connect({ hello, onMessage, onStatus }) {
   window.addEventListener('online', () => {
     if (!ws && !stopped) open();
   });
+
+  // A small message every 25 s keeps idle connections (and free hosts that
+  // sleep without inbound traffic) awake while a room is open.
+  setInterval(() => {
+    if (ws && ws.readyState === 1) ws.send('{"t":"ping"}');
+  }, 25000);
 
   open();
   return {

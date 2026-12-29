@@ -28,12 +28,12 @@ export function cleanName(raw) {
 const token = () => randomBytes(12).toString('base64url');
 
 export class Room {
-  constructor({ code, timings = {}, rng = Math.random, onChange = () => {} }) {
+  constructor({ code, hostToken, timings = {}, rng = Math.random, onChange = () => {} }) {
     this.code = code;
     this.t = { ...DEFAULT_TIMINGS, ...timings };
     this.rng = rng;
     this.onChange = onChange;
-    this.hostToken = token();
+    this.hostToken = hostToken || token();
     this.players = new Map(); // id -> player
     this.phase = 'lobby'; // lobby | playing | break | finished
     this.mode = null; // quick | tournament
@@ -87,14 +87,15 @@ export class Room {
   }
 
   // ---------- lobby ----------
-  join(rawName, { bot = false } = {}) {
+  join(rawName, { bot = false, token: wanted } = {}) {
     const name = cleanName(rawName);
     if (!name) return { ok: false, error: 'Please enter a name' };
     if (this.players.size >= MAX_PLAYERS_PER_ROOM) return { ok: false, error: 'This room is full' };
     const p = {
       id: `p${this.nextId++}`,
       name: this.uniqueName(name),
-      token: token(),
+      // After a server restart a phone comes back with its old token; keep it.
+      token: typeof wanted === 'string' && /^[\w-]{8,40}$/.test(wanted) ? wanted : token(),
       bot,
       connected: bot,
       // Anyone joining mid-game watches until the next game.

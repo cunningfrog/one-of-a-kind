@@ -55,8 +55,8 @@ export function createApp({ timings, idleRoomMs = 60 * 60 * 1000, publicUrl = pr
     if (ws.readyState === ws.OPEN) ws.send(`{"t":"state","now":${Date.now()},"state":${json}}`);
   }
 
-  function createRoom() {
-    const room = new Room({ code: newCode(), timings, onChange: markDirty });
+  function createRoom(code = newCode(), hostToken) {
+    const room = new Room({ code, hostToken, timings, onChange: markDirty });
     rooms.set(room.code, room);
     return room;
   }
@@ -106,7 +106,14 @@ export function createApp({ timings, idleRoomMs = 60 * 60 * 1000, publicUrl = pr
     if (msg.role === 'host') {
       let room = typeof msg.room === 'string' ? rooms.get(msg.room.toUpperCase()) : null;
       if (room && room.hostToken !== msg.hostToken) room = null;
-      if (!room) room = createRoom();
+      if (!room) {
+        // The server restarted (a redeploy, or a free host waking up) and forgot
+        // the room. Bring it back under the same code so the QR codes and phones
+        // already in use keep working; players drop back into the lobby.
+        const code = typeof msg.room === 'string' ? msg.room.toUpperCase() : '';
+        const reclaim = /^[A-HJ-NP-Z]{4}$/.test(code) && !rooms.has(code) && typeof msg.hostToken === 'string' && /^[\w-]{8,40}$/.test(msg.hostToken);
+        room = reclaim ? createRoom(code, msg.hostToken) : createRoom();
+      }
       sockets.set(ws, { room, role: 'host' });
       send(ws, { t: 'welcome', role: 'host', room: room.code, hostToken: room.hostToken, joinUrl: joinUrl(room.code) });
       return sendState(ws, sockets.get(ws), true);
@@ -114,11 +121,15 @@ export function createApp({ timings, idleRoomMs = 60 * 60 * 1000, publicUrl = pr
 
     const code = String(msg.room || '').trim().toUpperCase();
     const room = rooms.get(code);
-    if (!room) return send(ws, { t: 'error', error: `No room called ${code || '…'}. Check the code on the big screen`, fatal: true });
+    if (!room) {
+      // A phone that was already in this room (it has a token) is probably just
+      // faster than the host screen after a restart: tell it to retry.
+      return send(ws, { t: 'error', code: 'no_room', rejoin: !!msg.token, error: `No room called ${code || '…'}. Check the code on the big screen`, fatal: true });
+    }
 
     let player = msg.token ? room.resume(String(msg.token)) : null;
     if (!player) {
-      const r = room.join(msg.name);
+      const r = room.join(msg.name, { token: msg.token ? String(msg.token) : undefined });
       if (!r.ok) return send(ws, { t: 'error', error: r.error, fatal: true });
       player = r.player;
     }

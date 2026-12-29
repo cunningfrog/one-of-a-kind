@@ -138,3 +138,45 @@ test('junk messages are rejected without crashing', async () => {
   await new Promise((r) => c.ws.on('close', r));
   assert.equal((await fetch(base + '/healthz')).status, 200);
 });
+
+test('after a server restart the host gets its room code back and phones rejoin it', async () => {
+  const { h, code, hostToken } = await hostRoom();
+  const a = await player(code, 'Neha');
+  const token = a.msgs.find((m) => m.t === 'welcome').token;
+  await Promise.all([h.close(), a.close()]);
+
+  // A fresh server knows nothing about the room.
+  const fresh = createApp({ timings: { pickMs: 300, revealMs: 30 } });
+  await new Promise((r) => fresh.server.listen(0, r));
+  const url = `ws://127.0.0.1:${fresh.server.address().port}/ws`;
+  const connectTo = async (hello) => {
+    const ws = new WebSocket(url);
+    const msgs = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(d)));
+    await new Promise((r) => ws.on('open', r));
+    ws.send(JSON.stringify(hello));
+    const until = async (pred) => { for (let i = 0; i < 200 && !pred(); i++) await new Promise((r) => setTimeout(r, 10)); };
+    return { ws, msgs, until };
+  };
+
+  // The phone is faster than the host: it is told to retry, not dumped.
+  const early = await connectTo({ t: 'hello', role: 'player', room: code, name: 'Neha', token });
+  await early.until(() => early.msgs.length);
+  assert.equal(early.msgs[0].code, 'no_room');
+  assert.equal(early.msgs[0].rejoin, true);
+
+  const host = await connectTo({ t: 'hello', role: 'host', room: code, hostToken });
+  await host.until(() => host.msgs.some((m) => m.t === 'welcome'));
+  assert.equal(host.msgs.find((m) => m.t === 'welcome').room, code, 'same code as before');
+
+  const back = await connectTo({ t: 'hello', role: 'player', room: code, name: 'Neha', token });
+  await back.until(() => back.msgs.some((m) => m.t === 'state'));
+  const st = back.msgs.find((m) => m.t === 'state').state;
+  assert.equal(st.you.name, 'Neha');
+  assert.equal(st.status, 'lobby');
+  assert.equal(back.msgs.find((m) => m.t === 'welcome').token, token, 'keeps its token');
+
+  for (const c of [early, host, back]) c.ws.close();
+  fresh.server.closeAllConnections?.();
+  await new Promise((r) => fresh.server.close(r));
+});

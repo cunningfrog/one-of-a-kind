@@ -11,6 +11,8 @@ let room = (params.get('room') || localStorage.getItem('ooak:lastRoom') || '').t
 let name = localStorage.getItem('ooak:name') || '';
 let pendingPick = null;
 let lastAnimated = '';
+let rejoinTries = 0;
+let rejoinTimer = null;
 const clock = makeClock();
 
 const tokenKey = (code) => `ooak:player:${code}`;
@@ -23,7 +25,7 @@ function toast(text) {
 }
 
 function setBanner(status) {
-  const text = status === 'reconnecting' ? 'Connection lost. Reconnecting…' : status === 'stopped' ? 'This phone was signed in somewhere else.' : '';
+  const text = status === 'reconnecting' ? 'Connection lost. Reconnecting…' : status === 'replaced' ? 'This game is open in another tab or phone. Close one of them.' : '';
   banner.textContent = text;
   banner.classList.toggle('hidden', !text);
 }
@@ -49,6 +51,16 @@ function renderJoin(error) {
   );
   const focus = room ? 'name' : 'code';
   setTimeout(() => document.getElementById(focus)?.focus(), 50);
+}
+
+function renderWaitingForRoom() {
+  app.replaceChildren(
+    el('div', { class: 'logo', style: 'margin-top:6vh' }, 'One of a ', el('span', {}, 'Kind')),
+    el('div', { class: 'panel center' },
+      el('h2', {}, 'Reconnecting to the room'),
+      el('p', { class: 'muted' }, `The server restarted. Room ${room} comes back as soon as the host screen reconnects.`),
+      el('button', { class: 'btn ghost small', onclick: () => { clearTimeout(rejoinTimer); rejoinTries = 99; localStorage.removeItem(tokenKey(room)); renderJoin(); } }, 'Use a different code')),
+  );
 }
 
 function rulesPanel(open = false) {
@@ -77,6 +89,7 @@ function start() {
 
 function onMessage(msg) {
   if (msg.t === 'welcome') {
+    rejoinTries = 0;
     localStorage.setItem(tokenKey(msg.room), msg.token);
     localStorage.setItem('ooak:lastRoom', msg.room);
     history.replaceState(null, '', `/?room=${msg.room}`);
@@ -87,6 +100,15 @@ function onMessage(msg) {
     else if (state.phase === 'break') clock.set(state.breakEndsAt - msg.now, state.breakMs);
     render();
   } else if (msg.t === 'error') {
+    if (msg.code === 'no_room' && msg.rejoin && rejoinTries < 40) {
+      // The server restarted and the host screen hasn't brought the room back yet.
+      rejoinTries += 1;
+      net?.stop();
+      renderWaitingForRoom();
+      clearTimeout(rejoinTimer);
+      rejoinTimer = setTimeout(start, 3000);
+      return;
+    }
     if (msg.fatal) {
       net?.stop();
       localStorage.removeItem(tokenKey(room));
