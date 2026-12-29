@@ -2,7 +2,7 @@
 
 **Play the card nobody else plays.** A quick bluffing card game for office breaks. Everyone plays from their own phone in the browser, a shared screen (TV or laptop) runs the room, and the same room can run a knockout tournament for the whole office.
 
-- **Live:** _LIVE_URL_ (open `/host` on the big screen, phones scan the QR code)
+- **Live:** https://one-of-a-kind-87lk.onrender.com (open [`/host`](https://one-of-a-kind-87lk.onrender.com/host) on the big screen, phones scan the QR code). Free Render plan: the first visit after a quiet spell takes up to a minute to wake the server.
 - **Tests:** `npm test` (31 tests) and `npm run sim` (a full tournament with 120 real WebSocket clients)
 
 ---
