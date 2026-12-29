@@ -3,7 +3,7 @@
 **Play the card nobody else plays.** A quick bluffing card game for office breaks. Everyone plays from their own phone in the browser, a shared screen (TV or laptop) runs the room, and the same room can run a knockout tournament for the whole office.
 
 - **Live:** https://one-of-a-kind-87lk.onrender.com (open [`/host`](https://one-of-a-kind-87lk.onrender.com/host) on the big screen, phones scan the QR code). Free Render plan: the first visit after a quiet spell takes up to a minute to wake the server.
-- **Tests:** `npm test` (31 tests) and `npm run sim` (a full tournament with 120 real WebSocket clients)
+- **Tests:** `npm test` (32 tests) and `npm run sim` (a full tournament with 120 real WebSocket clients)
 
 ---
 
@@ -74,7 +74,7 @@ A lowest-unique-number game came close, but with one pick per round there's no p
 
 **Built to survive a whole-office tournament.** Each view uses absolute deadlines, so an unchanged view serialises to the same string and the server skips sending it. A pick at table 7 only goes to table 7 and the host screen. Lobby updates are batched to four a second, so 200 people scanning the QR code at once don't flood each other. `npm run sim 200` plays a full tournament with 200 real WebSocket clients in one process: 36k messages in total, about 230 KB per phone.
 
-**Hosting.** It needs a process that keeps WebSockets open, so serverless hosts like Vercel are out. It runs on Render as a plain Node web service (`render.yaml`), and there's a `Dockerfile` for anywhere else. Rooms live in memory: an office game doesn't need a database, and a restart only ends games in progress. Idle rooms are removed after an hour.
+**Hosting.** It needs a process that keeps WebSockets open, so serverless hosts like Vercel are out. It runs on Render as a plain Node web service (`render.yaml`), and there's a `Dockerfile` for anywhere else. Rooms live in memory: an office game doesn't need a database. If the server restarts (a redeploy, or the free plan waking up), the host screen recreates its room under the same code and phones rejoin it on their own, so only the game in progress is lost. Idle rooms are removed after an hour.
 
 **Small guards.** Names are trimmed, stripped of control characters and `<>`, capped at 16 characters, de-duplicated, and always rendered with `textContent`. Messages over 4 KB close the socket. Room codes skip I and O so nobody confuses them with 1 and 0. Players can't send host actions. Dead connections are found with WebSocket pings, and the host screen marks those players "away".
 
